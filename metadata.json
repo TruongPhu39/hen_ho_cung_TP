@@ -1,0 +1,6 @@
+{
+  "name": "Hẹn Hò Với Anh",
+  "description": "Thiệp mời hẹn hò dễ thương tone hồng dành riêng cho người thương, với nút Không biết chạy trốn và lịch hẹn tương tác.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

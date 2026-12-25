@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+
+  --color-blush-50: #fff7f9;
+  --color-blush-100: #fff0f4;
+  --color-blush-200: #fce1ea;
+  --color-blush-300: #f4c6d5;
+  --color-blush-400: #ea9bb6;
+  --color-rose-500: #e84b7f;
+  --color-rose-600: #d1386b;
+  --color-rose-700: #b32856;
+  --color-plum-700: #8a5668;
+  --color-plum-900: #421b2a;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--color-blush-50);
+    color: var(--color-plum-900);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+
+  button,
+  a,
+  input,
+  textarea {
+    font-family: inherit;
+  }
+}
+
+.font-display-soft {
+  font-family: var(--font-display);
+  font-variation-settings: "SOFT" 100, "WONK" 1;
+}
+
+.canvas-blush {
+  background-color: #fff7f9;
+  background-image:
+    radial-gradient(circle at 15% 12%, rgba(252, 207, 222, 0.55) 0%, transparent 45%),
+    radial-gradient(circle at 88% 85%, rgba(255, 214, 224, 0.5) 0%, transparent 42%),
+    radial-gradient(circle at 50% 50%, rgba(255, 240, 245, 0.6) 0%, transparent 70%);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes gentle-bob {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(-0.8deg);
+  }
+}
+
+@keyframes soft-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0px) scale(1);
+  }
+}
+
+@keyframes petal-burst {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.4) rotate(0deg);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--tx), var(--ty)) scale(var(--sc)) rotate(var(--rot));
+  }
+}
+
+.animate-gentle-bob {
+  animation: gentle-bob 3.6s ease-in-out infinite;
+}
+
+.animate-soft-pop {
+  animation: soft-pop 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-petal-burst {
+  animation: petal-burst var(--dur) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-gentle-bob,
+  .animate-soft-pop,
+  .animate-petal-burst {
+    animation: none !important;
+  }
+}
