@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react';
 import { PenLine } from 'lucide-react';
 import {
+  ExtraStopPlan,
   InviteConfig,
   SavedDatePlan,
   buildShareUrl,
@@ -14,10 +15,11 @@ import {
 import { CustomizeSheet } from './components/CustomizeSheet';
 import { DatePlanner } from './components/DatePlanner';
 import { DateTicket } from './components/DateTicket';
+import { ExtraStopStep } from './components/ExtraStopStep';
 import { HeartBurst } from './components/HeartBurst';
 import { InviteScreen } from './components/InviteScreen';
 
-type AppStep = 'invite' | 'plan' | 'ticket';
+type AppStep = 'invite' | 'plan' | 'extra' | 'ticket';
 
 const STORAGE_KEY = 'hen-ho-date-plan-v1';
 
@@ -35,11 +37,20 @@ function loadSavedPlan(): SavedDatePlan | null {
   }
 }
 
+function persistPlan(plan: SavedDatePlan) {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(plan));
+  } catch {
+    // Ignore storage quota errors cleanly.
+  }
+}
+
 export default function App() {
   const [config, setConfig] = useState<InviteConfig>(() => readInviteFromUrl());
   const [savedPlan, setSavedPlan] = useState<SavedDatePlan | null>(() =>
     loadSavedPlan()
   );
+  const [draftPlan, setDraftPlan] = useState<SavedDatePlan | null>(null);
   const [step, setStep] = useState<AppStep>('invite');
   const [bursting, setBursting] = useState(false);
   const [customizeOpen, setCustomizeOpen] = useState(false);
@@ -53,15 +64,42 @@ export default function App() {
     setStep('plan');
   };
 
-  const handleConfirmPlan = (plan: SavedDatePlan) => {
-    setSavedPlan(plan);
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(plan));
-    } catch {
-      // Ignore storage quota errors cleanly.
-    }
+  const handleConfirmFirstStop = (plan: SavedDatePlan) => {
+    setDraftPlan(plan);
+    setStep('extra');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleFinishSingle = () => {
+    const base = draftPlan ?? savedPlan;
+    if (!base) return;
+    const finalPlan: SavedDatePlan = {
+      ...base,
+      secondStop: undefined,
+      confirmedAt: new Date().toISOString(),
+    };
+    setSavedPlan(finalPlan);
+    setDraftPlan(finalPlan);
+    persistPlan(finalPlan);
     setBursting(true);
     setStep('ticket');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleFinishWithExtra = (secondStop: ExtraStopPlan) => {
+    const base = draftPlan ?? savedPlan;
+    if (!base) return;
+    const finalPlan: SavedDatePlan = {
+      ...base,
+      secondStop,
+      confirmedAt: new Date().toISOString(),
+    };
+    setSavedPlan(finalPlan);
+    setDraftPlan(finalPlan);
+    persistPlan(finalPlan);
+    setBursting(true);
+    setStep('ticket');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleSaveConfig = (next: InviteConfig) => {
@@ -115,9 +153,19 @@ export default function App() {
         {step === 'plan' && (
           <DatePlanner
             config={config}
-            initialPlan={savedPlan}
-            onConfirm={handleConfirmPlan}
+            initialPlan={draftPlan ?? savedPlan}
+            onConfirm={handleConfirmFirstStop}
             onBack={() => setStep('invite')}
+          />
+        )}
+
+        {step === 'extra' && (draftPlan ?? savedPlan) && (
+          <ExtraStopStep
+            config={config}
+            firstPlan={(draftPlan ?? savedPlan)!}
+            onFinishSingle={handleFinishSingle}
+            onFinishWithExtra={handleFinishWithExtra}
+            onBack={() => setStep('plan')}
           />
         )}
 
@@ -125,7 +173,10 @@ export default function App() {
           <DateTicket
             config={config}
             plan={savedPlan}
-            onEditPlan={() => setStep('plan')}
+            onEditPlan={() => {
+              setDraftPlan(savedPlan);
+              setStep('plan');
+            }}
             onReplayInvite={() => setStep('invite')}
           />
         )}

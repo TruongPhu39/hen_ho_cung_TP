@@ -1,15 +1,26 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, Calendar, Check, Clock, Heart } from 'lucide-react';
 import {
+  ArrowLeft,
+  ArrowRight,
+  Calendar,
+  Check,
+  ChevronDown,
+  Clock,
+} from 'lucide-react';
+import {
+  ActivityDetailValues,
   DATE_ACTIVITIES,
+  DATE_CATEGORIES,
   DateActivity,
+  DateCategory,
   HERO_IMAGES,
   InviteConfig,
   QUICK_WISHES,
   SavedDatePlan,
-  TIME_SLOTS,
+  getTimePeriodLabel,
   getUpcomingDays,
 } from '../data/dateOptions';
+import { ActivityDetailsFields } from './ActivityDetailsFields';
 import { SafeImage } from './SafeImage';
 
 interface DatePlannerProps {
@@ -19,6 +30,23 @@ interface DatePlannerProps {
   onBack: () => void;
 }
 
+const HOUR_OPTIONS = Array.from({ length: 24 }, (_, i) =>
+  String(i).padStart(2, '0')
+);
+const MINUTE_OPTIONS = Array.from({ length: 60 }, (_, i) =>
+  String(i).padStart(2, '0')
+);
+
+function parseInitialTime(value?: string): { hour: string; minute: string } {
+  if (value && /^\d{1,2}:\d{2}$/.test(value)) {
+    const [h, m] = value.split(':');
+    const hh = String(Math.min(Math.max(Number(h), 0), 23)).padStart(2, '0');
+    const mm = String(Math.min(Math.max(Number(m), 0), 59)).padStart(2, '0');
+    return { hour: hh, minute: mm };
+  }
+  return { hour: '18', minute: '30' };
+}
+
 export function DatePlanner({
   config,
   initialPlan,
@@ -26,35 +54,74 @@ export function DatePlanner({
   onBack,
 }: DatePlannerProps) {
   const days = useMemo(() => getUpcomingDays(7), []);
+  const initialTime = parseInitialTime(initialPlan?.timeValue);
 
+  const [category, setCategory] = useState<DateCategory>('all');
   const [activityId, setActivityId] = useState<DateActivity['id']>(
-    initialPlan?.activityId ?? 'cafe'
+    initialPlan?.activityId ?? 'cinema'
   );
+  const [detailsMap, setDetailsMap] = useState<
+    Partial<Record<DateActivity['id'], ActivityDetailValues>>
+  >(() => {
+    if (!initialPlan?.activityId) return {};
+    const seed: ActivityDetailValues = { ...(initialPlan.details ?? {}) };
+    if (initialPlan.customPlace && !seed.place) {
+      seed.place = initialPlan.customPlace;
+    }
+    return { [initialPlan.activityId]: seed };
+  });
+
   const [selectedDateIso, setSelectedDateIso] = useState<string>(
     initialPlan?.dateIso && days.some((d) => d.iso === initialPlan.dateIso)
       ? initialPlan.dateIso
       : days[1]?.iso ?? days[0].iso
   );
-  const [timeId, setTimeId] = useState<string>(
-    initialPlan?.timeId ?? 'evening'
+  const [hour, setHour] = useState<string>(initialTime.hour);
+  const [minute, setMinute] = useState<string>(initialTime.minute);
+  const [allowLate, setAllowLate] = useState<'yes' | 'no' | null>(
+    initialPlan?.allowLate ?? null
   );
   const [wishNote, setWishNote] = useState<string>(initialPlan?.wishNote ?? '');
+
+  const visibleActivities = useMemo(() => {
+    if (category === 'all') return DATE_ACTIVITIES;
+    return DATE_ACTIVITIES.filter((a) => a.category === category);
+  }, [category]);
 
   const selectedActivity =
     DATE_ACTIVITIES.find((a) => a.id === activityId) ?? DATE_ACTIVITIES[0];
   const selectedDay = days.find((d) => d.iso === selectedDateIso) ?? days[0];
-  const selectedTime =
-    TIME_SLOTS.find((t) => t.id === timeId) ?? TIME_SLOTS[0];
+  const timeValue = `${hour}:${minute}`;
+  const timePeriodLabel = getTimePeriodLabel(timeValue);
+  const currentDetails = detailsMap[activityId] ?? {};
+
+  const handleDetailsChange = (next: ActivityDetailValues) => {
+    setDetailsMap((prev) => ({
+      ...prev,
+      [activityId]: next,
+    }));
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const placeValue =
+      typeof currentDetails.place === 'string'
+        ? currentDetails.place.trim()
+        : '';
+
     onConfirm({
       activityId: selectedActivity.id,
       dateIso: selectedDay.iso,
       dateLabel: selectedDay.fullLabel,
-      timeId: selectedTime.id,
-      timeLabel: selectedTime.label,
-      timeValue: selectedTime.time,
+      timeLabel: timePeriodLabel,
+      timeValue,
+      allowLate: allowLate ?? undefined,
+      customPlace: placeValue || undefined,
+      details: currentDetails,
+      secondStop:
+        initialPlan?.secondStop && initialPlan.secondStop.activityId !== selectedActivity.id
+          ? initialPlan.secondStop
+          : undefined,
       wishNote: wishNote.trim(),
       confirmedAt: new Date().toISOString(),
     });
@@ -77,7 +144,7 @@ export function DatePlanner({
 
         <div className="min-w-0 flex-1">
           <p className="text-xs sm:text-sm font-medium text-[#B32856]">
-            {config.recipient} đồng ý rồi nè
+            {config.recipient} đồng ý rồi nè · Chặng 1
           </p>
           <h1
             className="font-display-soft text-2xl sm:text-3xl font-semibold text-[#421B2A] leading-tight mt-0.5"
@@ -86,7 +153,7 @@ export function DatePlanner({
             Lên lịch buổi hẹn của tụi mình
           </h1>
           <p className="text-sm text-[#7A4A5B] mt-1 hidden sm:block">
-            Chọn nơi {config.recipient} muốn đến và giờ rảnh, mọi thứ còn lại để {config.sender.toLowerCase()} chuẩn bị nhé.
+            Chọn buổi hẹn rồi điền thêm vài chi tiết nhỏ cho thật đúng ý {config.recipient} nhé.
           </p>
         </div>
 
@@ -101,19 +168,46 @@ export function DatePlanner({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Step 1: Activity Picker */}
+        {/* Step 1: Activity Picker + Realistic Details */}
         <section className="lg:col-span-7 bg-white/95 rounded-[2rem] border border-[#F3D1DC] shadow-[0_14px_40px_-24px_rgba(199,78,118,0.18)] p-5 sm:p-6">
-          <div className="mb-4">
-            <h2 className="font-display-soft text-xl font-semibold text-[#421B2A]">
-              1. Hôm nay mình đi đâu?
-            </h2>
-            <p className="text-sm text-[#8A5668] mt-0.5">
-              Chạm chọn một buổi hẹn khiến em thấy thích nhất.
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-4">
+            <div>
+              <h2 className="font-display-soft text-xl font-semibold text-[#421B2A]">
+                1. Hôm nay mình đi đâu?
+              </h2>
+              <p className="text-sm text-[#8A5668] mt-0.5">
+                Chọn 1 buổi hẹn, bên dưới sẽ có mục chọn chi tiết nhé.
+              </p>
+            </div>
+
+            <div
+              className="flex items-center gap-1 p-1 rounded-xl bg-[#FFF0F4] border border-[#F6D6E0] overflow-x-auto no-scrollbar shrink-0"
+              role="group"
+              aria-label="Lọc gợi ý hẹn hò"
+            >
+              {DATE_CATEGORIES.map((cat) => {
+                const active = cat.id === category;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setCategory(cat.id)}
+                    aria-pressed={active}
+                    className={`min-h-[34px] px-3 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-white text-[#B32856] shadow-xs'
+                        : 'text-[#8A5668] hover:text-[#421B2A]'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3 sm:gap-4">
-            {DATE_ACTIVITIES.map((activity) => {
+            {visibleActivities.map((activity) => {
               const selected = activity.id === activityId;
               return (
                 <button
@@ -132,7 +226,7 @@ export function DatePlanner({
                       src={activity.image}
                       alt={activity.title}
                       fallbackLabel={activity.title}
-                      className={`w-full h-full object-cover transition-transform duration-300 ${activity.imageScaleClass} group-hover:scale-[1.15]`}
+                      className={`w-full h-full object-cover transition-transform duration-300 ${activity.imageScaleClass} group-hover:scale-[1.14]`}
                     />
                     {selected && (
                       <span
@@ -157,13 +251,15 @@ export function DatePlanner({
             })}
           </div>
 
-          <p className="mt-4 pt-3.5 border-t border-[#F7E0E7] text-sm text-[#7A4A5B] leading-relaxed">
-            {selectedActivity.detail}
-          </p>
+          <ActivityDetailsFields
+            activity={selectedActivity}
+            values={currentDetails}
+            onChange={handleDetailsChange}
+          />
         </section>
 
-        {/* Step 2: Date, Time & Sweet Note */}
-        <section className="lg:col-span-5 bg-white/95 rounded-[2rem] border border-[#F3D1DC] shadow-[0_14px_40px_-24px_rgba(199,78,118,0.18)] p-5 sm:p-6 space-y-6">
+        {/* Step 2 & 3: Date, Custom Time Picker & Sweet Note */}
+        <section className="lg:col-span-5 lg:sticky lg:top-20 bg-white/95 rounded-[2rem] border border-[#F3D1DC] shadow-[0_14px_40px_-24px_rgba(199,78,118,0.18)] p-5 sm:p-6 space-y-6">
           {/* Date Scroller */}
           <div>
             <div className="flex items-center gap-2 mb-3">
@@ -211,7 +307,7 @@ export function DatePlanner({
             </div>
           </div>
 
-          {/* Time Slots */}
+          {/* Free Custom Time Picker */}
           <div>
             <div className="flex items-center gap-2 mb-3">
               <Clock className="w-4 h-4 text-[#E84B7F]" strokeWidth={2} />
@@ -220,30 +316,117 @@ export function DatePlanner({
               </h2>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              {TIME_SLOTS.map((slot) => {
-                const active = slot.id === timeId;
-                return (
+            <div className="rounded-2xl border border-[#F3D1DC] bg-[#FFF7F9] p-3.5">
+              <div className="flex items-center justify-center gap-2.5">
+                <div className="flex-1">
+                  <label
+                    htmlFor="pickup-hour"
+                    className="block text-[11px] font-medium text-[#8A5668] text-center mb-1"
+                  >
+                    Giờ
+                  </label>
+                  <div className="relative">
+                    <select
+                      id="pickup-hour"
+                      value={hour}
+                      onChange={(e) => setHour(e.target.value)}
+                      className="w-full min-h-[54px] appearance-none rounded-2xl border border-[#EA9BB6] bg-white px-4 pr-9 text-center text-2xl font-bold text-[#421B2A] tabular-nums cursor-pointer focus:outline-none focus:border-[#E84B7F] focus:ring-4 focus:ring-[#FCE1EA]"
+                    >
+                      {HOUR_OPTIONS.map((h) => (
+                        <option key={h} value={h}>
+                          {h}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      className="w-4 h-4 text-[#B32856] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                      aria-hidden="true"
+                    />
+                  </div>
+                </div>
+
+                <span
+                  className="text-2xl font-bold text-[#E84B7F] pt-5 select-none"
+                  aria-hidden="true"
+                >
+                  :
+                </span>
+
+                <div className="flex-1">
+                  <label
+                    htmlFor="pickup-minute"
+                    className="block text-[11px] font-medium text-[#8A5668] text-center mb-1"
+                  >
+                    Phút
+                  </label>
+                  <div className="relative">
+                    <select
+                      id="pickup-minute"
+                      value={minute}
+                      onChange={(e) => setMinute(e.target.value)}
+                      className="w-full min-h-[54px] appearance-none rounded-2xl border border-[#EA9BB6] bg-white px-4 pr-9 text-center text-2xl font-bold text-[#421B2A] tabular-nums cursor-pointer focus:outline-none focus:border-[#E84B7F] focus:ring-4 focus:ring-[#FCE1EA]"
+                    >
+                      {MINUTE_OPTIONS.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      className="w-4 h-4 text-[#B32856] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+                      aria-hidden="true"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <p className="text-center text-xs text-[#8A5668] mt-3 tabular-nums">
+                {timePeriodLabel} · Hẹn lúc{' '}
+                <strong className="font-semibold text-[#B32856]">{timeValue}</strong>
+              </p>
+
+              {/* Playful late permission request */}
+              <div className="mt-3.5 pt-3.5 border-t border-[#F3D1DC]">
+                <p className="text-xs font-medium text-[#6E3E4F] text-center mb-2.5">
+                  Cho {config.sender.toLowerCase()} đi trễ xíu được không?
+                </p>
+                <div className="grid grid-cols-2 gap-2">
                   <button
-                    key={slot.id}
                     type="button"
-                    onClick={() => setTimeId(slot.id)}
-                    aria-pressed={active}
-                    className={`min-h-[54px] px-3.5 py-2.5 rounded-2xl border text-left transition-colors duration-150 cursor-pointer flex flex-col justify-center focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#F4A6BE] ${
-                      active
-                        ? 'bg-[#FFF0F4] border-[#E84B7F] text-[#B32856]'
-                        : 'bg-[#FFF9FB] border-[#F3D1DC] text-[#421B2A] hover:border-[#EA9BB6]'
+                    onClick={() => setAllowLate('yes')}
+                    aria-pressed={allowLate === 'yes'}
+                    className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                      allowLate === 'yes'
+                        ? 'bg-[#E84B7F] border-[#E84B7F] text-white shadow-xs'
+                        : 'bg-white border-[#F3D1DC] text-[#6E3E4F] hover:border-[#EA9BB6]'
                     }`}
                   >
-                    <span className="text-[15px] font-semibold tabular-nums leading-tight">
-                      {slot.time}
-                    </span>
-                    <span className="text-xs text-[#8A5668] leading-tight mt-0.5">
-                      {slot.label}
-                    </span>
+                    Được xíu (+15p)
                   </button>
-                );
-              })}
+                  <button
+                    type="button"
+                    onClick={() => setAllowLate('no')}
+                    aria-pressed={allowLate === 'no'}
+                    className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                      allowLate === 'no'
+                        ? 'bg-[#421B2A] border-[#421B2A] text-white shadow-xs'
+                        : 'bg-white border-[#F3D1DC] text-[#6E3E4F] hover:border-[#EA9BB6]'
+                    }`}
+                  >
+                    Đúng giờ nha
+                  </button>
+                </div>
+                {allowLate === 'yes' && (
+                  <p className="text-center text-[11px] text-[#B32856] mt-2">
+                    Cảm ơn {config.recipient} dễ thương nhất, anh sẽ bù trà sữa nhé.
+                  </p>
+                )}
+                {allowLate === 'no' && (
+                  <p className="text-center text-[11px] text-[#8A5668] mt-2">
+                    Rõ rồi ạ, anh sẽ có mặt trước giờ hẹn luôn.
+                  </p>
+                )}
+              </div>
             </div>
           </div>
 
@@ -277,20 +460,20 @@ export function DatePlanner({
             </div>
           </div>
 
-          {/* Desktop Confirm Button */}
+          {/* Desktop Confirm Stop 1 Button */}
           <div className="hidden lg:block pt-2">
             <button
               type="submit"
               className="w-full min-h-[52px] px-6 py-3 rounded-2xl bg-[#E84B7F] hover:bg-[#D1386B] active:scale-[0.98] text-white font-semibold text-base shadow-[0_12px_24px_-10px_rgba(232,75,127,0.55)] transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
-              <Heart className="w-[18px] h-[18px] fill-white" strokeWidth={1.8} />
-              <span>Chốt vé hẹn hò</span>
+              <span>Chốt kèo đầu tiên</span>
+              <ArrowRight className="w-[18px] h-[18px]" strokeWidth={2.2} />
             </button>
           </div>
         </section>
       </div>
 
-      {/* Mobile Sticky Bottom CTA (compact < 15% viewport height) */}
+      {/* Mobile Sticky Bottom CTA */}
       <div className="lg:hidden fixed bottom-0 left-0 right-0 z-30 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] bg-gradient-to-t from-[#FFF7F9] via-[#FFF7F9]/95 to-transparent">
         <div className="max-w-lg mx-auto flex items-center gap-2.5">
           <button
@@ -303,10 +486,10 @@ export function DatePlanner({
           </button>
           <button
             type="submit"
-            className="flex-1 min-h-[48px] px-5 rounded-2xl bg-[#E84B7F] hover:bg-[#D1386B] active:scale-[0.98] text-white font-semibold text-[15px] shadow-[0_10px_22px_-8px_rgba(232,75,127,0.55)] transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+            className="flex-1 min-h-[48px] px-5 rounded-2xl bg-[#E84B7F] hover:bg-[#D1386B] active:scale-[0.98] text-white font-semibold text-[15px] shadow-[0_10px_22px_-8px_rgba(232,75,127,0.55)] transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap tabular-nums"
           >
-            <Heart className="w-4 h-4 fill-white" strokeWidth={1.8} />
-            <span>Chốt vé · {selectedDay.weekday} {selectedTime.time}</span>
+            <span>Chốt kèo 1 · {timeValue}</span>
+            <ArrowRight className="w-4 h-4" strokeWidth={2.2} />
           </button>
         </div>
       </div>
